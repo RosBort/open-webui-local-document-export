@@ -8,14 +8,15 @@ A small, self-hosted Open WebUI tool for creating downloadable documents without
 
 | Format | Output |
 | --- | --- |
-| TXT, CSV | UTF-8 text exactly as supplied |
+| TXT | UTF-8 text exactly as supplied |
+| CSV | UTF-8 text; potentially unsafe spreadsheet-formula prefixes are rejected |
 | HTML | A simple document with escaped plain text, not an arbitrary web page |
 | PDF | A basic text document |
 | ODT | A Writer document |
 | ODS | A Calc spreadsheet; separate cells with tabs |
 | ODP | An Impress presentation; separate slides with a line containing `---` |
 
-ODS cells are stored as text, not numbers or formulas. Formatting is intentionally basic. The tool limits titles to 300 characters, content to 80,000 characters, tables to 1,000 rows and 64 columns, and presentations to 50 slides. CSV content is not protected against spreadsheet formula injection; inspect untrusted CSV before opening it in a spreadsheet application.
+ODS cells are stored as text, not numbers or formulas. Formatting is intentionally basic. The tool limits titles to 300 characters, content to 80,000 characters, tables to 1,000 rows and 64 columns, and presentations to 50 slides. CSV export rejects potential formula prefixes and certain leading control characters at the start of cells using common separators (comma, semicolon, tab and pipe). This conservative check can also reject legitimate values such as negative numbers. It does not cover every spreadsheet or custom import dialect; inspect untrusted CSV and import cells as text. Use ODS for text-only tables.
 
 ## Installation
 

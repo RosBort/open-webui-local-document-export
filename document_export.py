@@ -30,8 +30,29 @@ _TYPES = {
 }
 
 
+def _unsafe_csv(content: str) -> bool:
+    at_start = True
+    quoted = False
+    for char in content:
+        if at_start and quoted and char in "\t\r\n":
+            return True
+        if char in ",;\t|\r\n":
+            at_start, quoted = True, False
+        elif at_start and (char.isspace() or ord(char) < 32 or char in "\x7f\ufeff"):
+            continue
+        elif at_start and char == '"' and not quoted:
+            quoted = True
+        elif at_start:
+            if char in "=+-@\uff1d\uff0b\uff0d\uff20":
+                return True
+            at_start = False
+    return False
+
+
 def _build(fmt: str, title: str, content: str) -> bytes:
     output = io.BytesIO()
+    if fmt == "csv" and _unsafe_csv(content):
+        raise ValueError("CSV contains a potentially unsafe spreadsheet formula or control character.")
     if fmt in ("txt", "csv"):
         return content.encode("utf-8")
     if fmt == "html":
@@ -104,7 +125,7 @@ class Tools:
         :param format: One of html, txt, csv, pdf, odt, ods or odp.
         :param filename: Simple filename without directories.
         :param title: Document title.
-        :param content: Plain text. Use tabs between ODS cells; separate ODP slides with a line containing ---.
+        :param content: Plain text. CSV cells resembling formulas are rejected. Use tabs between ODS cells; separate ODP slides with a line containing ---.
         """
         fmt = format.lower().strip().lstrip(".")
         if fmt not in _TYPES:
@@ -119,7 +140,10 @@ class Tools:
         if user is None:
             return "Error: the signed-in user was not found."
         name = filename if filename.lower().endswith("." + fmt) else filename + "." + fmt
-        data = _build(fmt, title, content)
+        try:
+            data = _build(fmt, title, content)
+        except ValueError as exc:
+            return f"Error: {exc}"
         upload = UploadFile(file=io.BytesIO(data), filename=name, headers=Headers({"content-type": _TYPES[fmt]}))
         result = await upload_file_handler(
             __request__, file=upload, metadata={}, process=False, process_in_background=False, user=user

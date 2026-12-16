@@ -50,6 +50,19 @@ class DocumentTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;", html_text)
         self.assertNotIn("<script>", html_text)
 
+    def test_csv_rejects_spreadsheet_formula_and_control_prefixes(self):
+        unsafe = [
+            "=1+1,normal", "normal; +1", 'normal,"  @SUM(1)"',
+            'normal,"-2"', 'normal,"\t=1"', 'normal,"\r\ntext"',
+            "normal|\ufeff=1", "normal,\uff1d1", "normal,\u00a0=1",
+        ]
+        for content in unsafe:
+            with self.subTest(content=content), self.assertRaises(ValueError):
+                export._build("csv", "Example", content)
+        for content in ["Name;Value\nExample;123", '"Alice, Bob",123', "Name,hello-world"]:
+            with self.subTest(content=content):
+                self.assertEqual(export._build("csv", "Example", content).decode(), content)
+
     def test_pdf_has_valid_header(self):
         import reportlab
 
@@ -99,6 +112,17 @@ class ToolTests(unittest.IsolatedAsyncioTestCase):
         tool = export.Tools()
         self.assertTrue((await tool.create_file("txt", "../outside", "", "")).startswith("Error:"))
         self.assertTrue((await tool.create_file("txt", "example", "", "")).startswith("Error:"))
+
+    async def test_unsafe_csv_returns_error_without_uploading(self):
+        users = types.SimpleNamespace(get_user_by_id=AsyncMock(return_value=types.SimpleNamespace(id="user-id")))
+        upload = AsyncMock()
+        with patch.object(export, "Users", users), patch.object(export, "upload_file_handler", upload):
+            result = await export.Tools().create_file(
+                "csv", "unsafe", "", "=1+1",
+                __request__=object(), __user__={"id": "user-id"}, __event_emitter__=AsyncMock(),
+            )
+        self.assertIn("potentially unsafe", result)
+        upload.assert_not_awaited()
 
 
 if __name__ == "__main__":
